@@ -83,6 +83,17 @@
   .mese-testa .pos { color: var(--entrata); } .mese-testa .neg { color: var(--sforato); }
   .mese-righe { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--tenue); margin-top: 6px; }
   .mese-ora p { margin-top: 8px !important; }
+  .mese-su { padding-top: 14px; }
+  .eu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; text-align: left; }
+  .eu > div { background: var(--foglio2); border: 2px solid var(--inchiostro); border-radius: 12px; padding: 8px 10px; }
+  .eu span { font-size: 13px; color: var(--tenue); font-weight: 700; }
+  .eu b { display: block; font: 700 25px var(--titoli); white-space: nowrap; margin-top: 2px; }
+  .eu b.entrata { color: var(--entrata); } .eu b.spesa { color: var(--spesa); }
+  .eu small { display: block; font-size: 12px; color: var(--tenue); margin-top: 3px; line-height: 1.35; text-transform: none; letter-spacing: 0; }
+  .resta { margin: 12px 0 4px; font-size: 16px; } .resta b { font: 700 20px var(--titoli); color: var(--entrata); } .resta.neg b { color: var(--sforato); }
+  .ultimi { text-align: left; margin: 8px -4px 10px; } .ultimi .riga-testo small { font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .media .grosso { font-size: 36px; margin-bottom: 6px; }
+  .media .eu b { font-size: 19px; }
   .tre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .tre > div { background: var(--foglio2); border: 2px solid var(--inchiostro); border-radius: 12px; padding: 8px 4px; font-size: 12px; color: var(--tenue); }
   .tre b { display: block; font: 700 16px var(--titoli); color: var(--inchiostro); margin-top: 2px; white-space: nowrap; }
@@ -150,6 +161,7 @@
   .stat .num { font-size: 23px; font-weight: 700; display: block; white-space: nowrap; }
   .stat .sotto { font-size: 12px; color: var(--tenue); }
   .stat .neg { color: var(--sforato); }
+  .stat.largo { grid-column: 1 / -1; } .stat.largo .sotto { font-size: 13px; display: block; margin-top: 3px; }
   .grafico { display: flex; align-items: flex-end; gap: 4px; height: 170px; padding: 0 2px; border-bottom: 2px solid var(--inchiostro); position: relative; }
   .colonna { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; border: 0; background: none; padding: 0; position: relative; }
   .colonna.sel::before { content: ''; position: absolute; inset: -4px -2px -2px; background: rgba(255,201,60,.35); border-radius: 8px; }
@@ -254,8 +266,9 @@
 <div id="modale" class="nascosto"></div>
 <div id="avviso" role="status"></div>
 <script>
-var VERSIONE = '1.3';
+var VERSIONE = '1.4';
 var CHANGELOG = [
+  { v: '1.4', data: '2026-12-18', testo: 'Home: in alto il mese con entrate e uscite (uscite = spese + investiti, col "di cui") e gli ultimi 3 movimenti; la media sotto. Budget spostati nel Report e rifatti sulle spese vere.' },
   { v: '1.3', data: '2026-12-18', testo: '2019, 2020 e 2021 fuori dalle statistiche (medie, confronto con l\'anno prima, livello): restano visibili nel Report come curiosità.' },
   { v: '1.2', data: '2026-11-24', testo: 'Home: la media degli ultimi 12 mesi comprende il mese in corso e mostra i centesimi, così si muove a ogni spesa o entrata.' },
   { v: '1.1', data: '2026-11-13', testo: 'Budget all\'anno invece che al mese: la barra dice se sei in linea col punto dell\'anno in cui siamo.' },
@@ -609,30 +622,32 @@ function barraHtml() {
 }
 
 function homeHtml() {
-  var lista = delMese(MESE), t = totali(lista);
+  var lista = delMese(MESE), t = totali(lista), oggiM = DATI.oggi.slice(0, 7), nome = MESI[Number(MESE.slice(5, 7)) - 1];
   var h = '<div class="mesi"><button class="tondo" data-az="mese" data-d="-1" aria-label="Mese prima">◀</button><h1>' + esc(nomeMese(MESE)) + '</h1>' +
     '<button class="tondo" data-az="mese" data-d="1" aria-label="Mese dopo">▶</button></div>';
-  // con la partita IVA le entrate arrivano a ondate: il dato principale è la media degli ultimi 12 mesi (compreso quello in corso)
-  var md = media12(MESE);
-  h += '<section class="foglio pila saldo"><small>In media ti restano al mese</small>' +
-    '<div class="grosso' + (md.rimasto < 0 ? ' neg' : '') + '">' + euro(md.rimasto) + '</div>' +
-    '<div class="tre"><div><i class="pallino entrata"></i>Entrate<b>' + euro(md.entrata, true) + '</b></div>' +
-    '<div><i class="pallino spesa"></i>Spese<b>' + euro(md.spesa, true) + '</b></div>' +
-    '<div><i class="pallino risparmio"></i>Da parte<b>' + euro(md.risparmio, true) + '</b></div></div>' +
-    '<p class="tenue" style="font-size:13px;margin:12px 0 0">Media al mese degli ultimi ' + (md.mesi === 12 ? '12 mesi' : md.mesi + ' mesi') + ': ' + esc(md.periodo) + '</p></section>';
-  h += '<section class="foglio mese-ora"><div class="mese-testa"><b>' + esc(MESI[Number(MESE.slice(5, 7)) - 1]) + '</b><span class="' + (t.rimasto < 0 ? 'neg' : 'pos') + '">' +
-    (MESE < DATI.oggi.slice(0, 7) ? 'rimasto ' : 'finora ') + euro(t.rimasto) + '</span></div>' +
-    '<div class="mese-righe"><span><i class="pallino entrata"></i>' + euro(t.entrata, true) + '</span><span><i class="pallino spesa"></i>' + euro(t.spesa, true) + '</span>' +
-    '<span><i class="pallino risparmio"></i>' + euro(t.risparmio, true) + '</span></div>' + fisseMeseHtml() + '</section>';
-  h += scadenzaVicinaHtml();
+  // in alto il mese guardato: entrate e uscite (uscite = spese + investiti, soldi che non si usano più: scelta di Marco)
+  var ultimi = lista.slice().sort(ordinaMov).slice(0, 3);
+  h += '<section class="foglio pila saldo mese-su"><small>' + esc(nome) + (MESE === oggiM ? ' finora' : MESE > oggiM ? ' (in arrivo)' : '') + '</small>' +
+    entrateUsciteHtml(t, false) +
+    '<div class="resta' + (t.rimasto < 0 ? ' neg' : '') + '">' + (MESE < oggiM ? 'Ti è rimasto ' : 'Ti resta ') + '<b>' + euro(t.rimasto) + '</b></div>' +
+    '<div class="lista ultimi">' + (ultimi.length ? ultimi.map(rigaMov).join('') : '<div class="vuoto">Niente di segnato. Tocca ＋ per la prima spesa!</div>') + '</div>' +
+    (lista.length > 3 ? '<button class="btn chiaro pieno piccolo" data-az="vediMese">Vedi tutti i ' + lista.length + ' movimenti ▶</button>' : '') +
+    fisseMeseHtml() + '</section>';
   h += '<div class="due-btn"><button class="btn spesa" data-az="nuovo" data-tipo="spesa">➖ Spesa</button>' +
     '<button class="btn entrata" data-az="nuovo" data-tipo="entrata">➕ Entrata</button></div>';
-  h += '<h2>❤️ Budget del ' + MESE.slice(0, 4) + '<small>la riga tratteggiata = oggi</small></h2><div class="griglia-budget">' + budgetHtml(MESE.slice(0, 4)) + '</div>';
-  var ultimi = lista.slice().sort(ordinaMov).slice(0, 6);
-  h += '<h2>📜 Movimenti di ' + esc(MESI[Number(MESE.slice(5, 7)) - 1].toLowerCase()) + '<small>' + lista.length + '</small></h2>' +
-    '<div class="foglio lista storto">' + (ultimi.length ? ultimi.map(rigaMov).join('') : '<div class="vuoto">Niente di segnato. Tocca ＋ per la prima spesa!</div>') + '</div>' +
-    (lista.length > 6 ? '<button class="btn chiaro pieno" data-az="vediMese">Vedi tutti i ' + lista.length + ' ▶</button>' : '');
+  h += scadenzaVicinaHtml();
+  // con la partita IVA le entrate arrivano a ondate: la media degli ultimi 12 mesi (compreso quello in corso) dà il quadro vero
+  var md = media12(MESE);
+  h += '<h2>🪙 In media ti restano al mese</h2><section class="foglio saldo media">' +
+    '<div class="grosso' + (md.rimasto < 0 ? ' neg' : '') + '">' + euro(md.rimasto) + '</div>' + entrateUsciteHtml(md, true) +
+    '<p class="tenue" style="font-size:13px;margin:12px 0 0">Media al mese degli ultimi ' + (md.mesi === 12 ? '12 mesi' : md.mesi + ' mesi') + ': ' + esc(md.periodo) + '</p></section>';
   return h;
+}
+/** Entrate e uscite affiancate; uscite = spese + investiti, con il "di cui" sotto. */
+function entrateUsciteHtml(t, tondi) {
+  return '<div class="eu"><div><span><i class="pallino entrata"></i>Entrate</span><b class="entrata">' + euro(t.entrata, tondi) + '</b></div>' +
+    '<div><span><i class="pallino spesa"></i>Uscite</span><b class="spesa">' + euro(t.spesa + t.risparmio, tondi) + '</b>' +
+    '<small>di cui spese ' + euro(t.spesa, true) + '<br>di cui investiti ' + euro(t.risparmio, true) + '</small></div></div>';
 }
 
 function budgetAnnoDi(c) { return num(c.budgetAnno) || num(c.budget) * 12; }
@@ -748,9 +763,10 @@ function reportHtml() {
   var stat = function (titolo, v, sotto, neg) {
     return '<div class="stat"><small>' + titolo + '</small><span class="num' + (neg ? ' neg' : '') + '">' + euro(v, true) + '</span><span class="sotto">' + sotto + '</span></div>';
   };
-  h += '<div class="statistiche">' + stat('➕ Entrate', t.entrata, euro(t.entrata / mp, true) + ' al mese') + stat('➖ Spese', t.spesa, euro(t.spesa / mp, true) + ' al mese') +
-    stat('🐷 Messo da parte', t.risparmio, euro(t.risparmio / mp, true) + ' al mese') +
-    stat('🪙 Rimasto', t.rimasto, t.entrata ? Math.round(t.rimasto / t.entrata * 100) + '% delle entrate' : '', t.rimasto < 0) + '</div>';
+  var u = t.spesa + t.risparmio;
+  h += '<div class="statistiche">' + stat('➕ Entrate', t.entrata, euro(t.entrata / mp, true) + ' al mese') + stat('➖ Uscite', u, euro(u / mp, true) + ' al mese') +
+    '<div class="stat largo"><small>di cui</small><span class="sotto">➖ spese <b>' + euro(t.spesa, true) + '</b> (' + euro(t.spesa / mp, true) + '/mese) · 🐷 investiti <b>' + euro(t.risparmio, true) + '</b> (' + euro(t.risparmio / mp, true) + '/mese)</span></div>' +
+    stat('🪙 Rimasto', t.rimasto, t.entrata ? Math.round(t.rimasto / t.entrata * 100) + '% delle entrate' : '', t.rimasto < 0).replace('class="stat"', 'class="stat largo"') + '</div>';
   if (curiosita(ANNO_R)) h += '<div class="foglio confronto">🔎 <b>Curiosità</b>: i dati prima del ' + PRIMO_ANNO_STAT + ' sono incompleti, quindi non contano nelle medie, nei confronti e nel livello.</div>';
   h += confrontoHtml(mp);
 
@@ -767,6 +783,7 @@ function reportHtml() {
     }).join('') + '</div><div class="assex">' + MESI_C.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
     '<div class="lettura"><b>' + MESI[MESE_R] + ' ' + ANNO_R + '</b> · entrate <b>' + euro(e[MESE_R]) + '</b> · spese <b>' + euro(s[MESE_R]) + '</b> · rimasto <b>' + euro(e[MESE_R] - s[MESE_R]) + '</b></div></div>';
 
+  if (!curiosita(ANNO_R)) h += '<h2>❤️ Budget del ' + ANNO_R + '<small>la riga tratteggiata = oggi</small></h2><div class="griglia-budget">' + budgetHtml(ANNO_R) + '</div>';
   h += '<h2>➖ Spese per categoria<small>tocca per i dettagli</small></h2><div class="foglio">' + barreCat(L, 'spesa', 'var(--spesa)', mp) + '</div>';
   h += '<h2>➕ Entrate per categoria</h2><div class="foglio">' + barreCat(L, 'entrata', 'var(--entrata)', mp) + modiHtml(L) + '</div>';
   h += lavoroHtml(L);
