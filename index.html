@@ -254,8 +254,9 @@
 <div id="modale" class="nascosto"></div>
 <div id="avviso" role="status"></div>
 <script>
-var VERSIONE = '1.2';
+var VERSIONE = '1.3';
 var CHANGELOG = [
+  { v: '1.3', data: '2026-12-18', testo: '2019, 2020 e 2021 fuori dalle statistiche (medie, confronto con l\'anno prima, livello): restano visibili nel Report come curiosità.' },
   { v: '1.2', data: '2026-11-24', testo: 'Home: la media degli ultimi 12 mesi comprende il mese in corso e mostra i centesimi, così si muove a ogni spesa o entrata.' },
   { v: '1.1', data: '2026-11-13', testo: 'Budget all\'anno invece che al mese: la barra dice se sei in linea col punto dell\'anno in cui siamo.' },
   { v: '1.0', data: '2026-11-13', testo: 'App nuova fuori da Google con accesso Face ID (passkey): a ogni apertura chiede il viso, il PIN resta come riserva.' },
@@ -348,6 +349,9 @@ var PASTELLI = ['#ffd6a5', '#caffbf', '#ffadad', '#9bf6ff', '#bdb2ff', '#fdffb6'
 var NOMI_TIPO = { spesa: 'Spesa', entrata: 'Entrata', risparmio: 'Risparmio' };
 var NOMI_MODO = { nero: '💵 Nero', fattura: '🧾 Fattura', ritenuta: '🎟️ Esibirsi' };
 var XP_LIVELLO = 500;
+// Dal 2022 i dati sono completi: 2019-2021 restano visibili come curiosità ma non entrano in medie, confronti e livello (scelta di Marco).
+var PRIMO_ANNO_STAT = '2022';
+function curiosita(a) { return String(a) < PRIMO_ANNO_STAT; }
 
 var SESS = memoTok() || '';
 var V = 'home';
@@ -428,6 +432,7 @@ function calcola(b) {
 function livello() {
   var mesi = {}, app = 0, oggiM = DATI.oggi.slice(0, 7);
   MOV.forEach(function (m) {
+    if (curiosita(m.data.slice(0, 4))) return;
     var k = m.data.slice(0, 7), t = mesi[k] || (mesi[k] = { e: 0, s: 0 });
     if (m.tipo === 'entrata') t.e += m.importo;
     if (m.tipo === 'spesa') t.s += m.importo;
@@ -664,6 +669,7 @@ function media12(ym) {
   var fine = ym < oggiM ? ym : oggiM, inizio = meseSpostato(fine, -11);
   var primo = MOV.reduce(function (x, m) { var k = m.data.slice(0, 7); return !x || k < x ? k : x; }, '');
   if (primo && primo > inizio) inizio = primo;
+  if (inizio < PRIMO_ANNO_STAT + '-01') inizio = fine < PRIMO_ANNO_STAT + '-01' ? fine.slice(0, 4) + '-01' : PRIMO_ANNO_STAT + '-01';
   var t = totali(MOV.filter(function (m) { var k = m.data.slice(0, 7); return k >= inizio && k <= fine; }));
   var n = Math.max(1, mesiTra(inizio, fine));
   var corto = function (k) { return MESI[Number(k.slice(5, 7)) - 1].slice(0, 3).toLowerCase() + ' ' + k.slice(0, 4); };
@@ -745,6 +751,7 @@ function reportHtml() {
   h += '<div class="statistiche">' + stat('➕ Entrate', t.entrata, euro(t.entrata / mp, true) + ' al mese') + stat('➖ Spese', t.spesa, euro(t.spesa / mp, true) + ' al mese') +
     stat('🐷 Messo da parte', t.risparmio, euro(t.risparmio / mp, true) + ' al mese') +
     stat('🪙 Rimasto', t.rimasto, t.entrata ? Math.round(t.rimasto / t.entrata * 100) + '% delle entrate' : '', t.rimasto < 0) + '</div>';
+  if (curiosita(ANNO_R)) h += '<div class="foglio confronto">🔎 <b>Curiosità</b>: i dati prima del ' + PRIMO_ANNO_STAT + ' sono incompleti, quindi non contano nelle medie, nei confronti e nel livello.</div>';
   h += confrontoHtml(mp);
 
   // grafico per mese: entrate e spese affiancate
@@ -921,6 +928,7 @@ function siriHtml() {
 
 function confrontoHtml(mp) {
   var prima = String(Number(ANNO_R) - 1);
+  if (curiosita(prima)) return '';
   var stesso = function (a) { return dellAnno(a).filter(function (m) { return Number(m.data.slice(5, 7)) <= mp; }); };
   var p = totali(stesso(prima));
   if (!p.spesa && !p.entrata) return '';
@@ -972,13 +980,16 @@ function lavoroHtml(L) {
 }
 
 function anniHtml() {
-  var righe = anniConDati().map(function (a) {
+  var riga = function (a) {
     var t = totali(dellAnno(a));
     if (!t.entrata && !t.spesa) return '';
-    return '<tr' + (a === ANNO_R ? ' style="background:rgba(255,201,60,.25)"' : '') + '><td><b>' + a + '</b></td><td>' + euro(t.entrata, true) + '</td><td>' + euro(t.spesa, true) + '</td><td>' + euro(t.risparmio, true) + '</td>' +
+    return '<tr' + (a === ANNO_R ? ' style="background:rgba(255,201,60,.25)"' : curiosita(a) ? ' class="tenue"' : '') + '><td><b>' + a + '</b></td><td>' + euro(t.entrata, true) + '</td><td>' + euro(t.spesa, true) + '</td><td>' + euro(t.risparmio, true) + '</td>' +
       '<td><b style="color:' + (t.rimasto >= 0 ? 'var(--ok)' : 'var(--sforato)') + '">' + euro(t.rimasto, true) + '</b></td></tr>';
-  }).join('');
-  return '<h2>🏆 Anno per anno</h2><div class="foglio scorre"><table class="tabella"><tr><th>Anno</th><th>Entrate</th><th>Spese</th><th>Da parte</th><th>Rimasto</th></tr>' + righe + '</table></div>';
+  };
+  var anni = anniConDati(), testa = '<tr><th>Anno</th><th>Entrate</th><th>Spese</th><th>Da parte</th><th>Rimasto</th></tr>';
+  var vecchi = anni.filter(curiosita).map(riga).join('');
+  return '<h2>🏆 Anno per anno</h2><div class="foglio scorre"><table class="tabella">' + testa + anni.filter(function (a) { return !curiosita(a); }).map(riga).join('') + '</table></div>' +
+    (vecchi ? '<h2>🔎 Curiosità<small>prima del ' + PRIMO_ANNO_STAT + ', dati incompleti</small></h2><div class="foglio scorre"><table class="tabella">' + testa + vecchi + '</table></div>' : '');
 }
 
 // ─── Altro ───────────────────────────────────────────────────────────────────
@@ -1015,7 +1026,7 @@ function altroHtml() {
     '<p class="tenue" style="font-size:13px;margin:6px 2px 0">Parte di quanto fatturato a persona che ti resta netta (calcolatore Esibirsi: 74,49 € e 70,05 € su 100 €). Scrivi il netto ricevuto e l\'app calcola il fatturato.</p>' +
     '<button class="btn pieno" style="margin-top:14px" data-az="salvaTasse">Salva</button></div>';
   h += faceIdHtml() + siriHtml();
-  h += '<h2>⭐ Come si sale di livello</h2><div class="foglio"><p style="margin:0">+100 XP per ogni mese chiuso con più entrate che spese, +10 XP per ogni movimento segnato dall\'app. Ogni ' + XP_LIVELLO + ' XP un livello. ' +
+  h += '<h2>⭐ Come si sale di livello</h2><div class="foglio"><p style="margin:0">+100 XP per ogni mese chiuso con più entrate che spese (dal ' + PRIMO_ANNO_STAT + '), +10 XP per ogni movimento segnato dall\'app. Ogni ' + XP_LIVELLO + ' XP un livello. ' +
     'Il 🔥 conta i giorni di fila in cui hai segnato qualcosa.</p><p class="tenue" style="margin:8px 0 0">Ora: ' + l.verdi + ' mesi in attivo, ' + l.app + ' movimenti dall\'app, ' + l.xp + ' XP.</p></div>';
   h += '<h2>📚 Storico</h2><div class="foglio"><p style="margin:0 0 12px">' + (DATI.importato ? 'Letto dai fogli vecchi il ' + esc(DATI.importato) + '. ' : '') +
     'Rileggerlo rimpiazza solo i movimenti importati: quelli segnati nell\'app restano. I fogli vecchi non vengono mai modificati.</p>' +
