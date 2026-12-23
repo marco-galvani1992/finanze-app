@@ -248,7 +248,7 @@
   .novita li { margin-bottom: 6px; }
   @media (prefers-reduced-motion: reduce) { .caricamento span { animation: none; } }
 </style>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://finanze.finanze-server.workers.dev; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -266,8 +266,9 @@
 <div id="modale" class="nascosto"></div>
 <div id="avviso" role="status"></div>
 <script>
-var VERSIONE = '1.5';
+var VERSIONE = '1.6';
 var CHANGELOG = [
+  { v: '1.6', data: '2026-12-23', testo: 'Server nuovo, molto più veloce: aprire e salvare non aspettano più Google. Il foglio "Finanze Marco — dati" resta come copia di sicurezza, aggiornata da sola. Se usi Siri, metti nel Comando rapido l\'indirizzo nuovo (Altro → Siri).' },
   { v: '1.5', data: '2026-12-18', testo: 'Apertura più veloce: il Face ID compare subito, i tuoi dati (cifrati sul telefono) si vedono appena guardi il telefono e si aggiornano dopo. L\'app si aggiorna da sola quando c\'è una versione nuova.' },
   { v: '1.4', data: '2026-12-18', testo: 'Home: in alto il mese con entrate e uscite (uscite = spese + investiti, col "di cui") e gli ultimi 3 movimenti; la media sotto. Budget spostati nel Report e rifatti sulle spese vere.' },
   { v: '1.3', data: '2026-12-18', testo: '2019, 2020 e 2021 fuori dalle statistiche (medie, confronto con l\'anno prima, livello): restano visibili nel Report come curiosità.' },
@@ -290,9 +291,10 @@ var CHANGELOG = [
 ];
 
 // doGet() sostituisce la stringa segnaposto con i dati pubblici (Apps Script toglie i commenti, le stringhe no)
-// ─── Fuori da Google (sito su GitHub Pages): google.script.run imitato con fetch() verso la web app ───
+// ─── Fuori da Google (sito su GitHub Pages): google.script.run imitato con fetch() verso il server ───
 // Solo qui funziona il Face ID: dentro Google la pagina sta in un iframe che non permette le passkey.
-var API_URL = 'https://script.google.com/macros/s/AKfycbxs8ZRALYrbXjhZzkSmruhN--EP6LfToEThWeQxFBoCvud517g-w6lHe0CkRDXX9mbVzg/exec';
+var API_URL = 'https://finanze.finanze-server.workers.dev';
+var NUOVO = !/script\.google\.com/.test(API_URL); // true = server Cloudflare (cartella cloudflare/): risponde subito, i fogli Google si aggiornano dopo
 var google; // dentro Apps Script c'è già (ridichiararla non la cambia); fuori la crea il blocco qui sotto
 var FUORI = !google || !google.script;
 if (FUORI) {
@@ -309,16 +311,18 @@ if (FUORI) {
           IN_ATTESA.push(function (tok) { if (tok) { args[0] = tok; r[fn].apply(null, args); } else if (ko) ko(new Error('Accesso non riuscito.')); });
           return;
         }
-        // le letture si ritentano da sole; i salvataggi no (potrebbero essere già andati a buon fine)
-        var tentativi = fn === 'azione' ? 1 : 3;
+        // Se la rete cade si ritenta da soli. I salvataggi hanno un numero (rid): il server riconosce la stessa richiesta e non la fa
+        // due volte. Col vecchio server su Google i salvataggi non si ritentano (potrebbero essere già andati a buon fine).
+        var tentativi = fn === 'azione' && !NUOVO ? 1 : 3, corpo = { fn: fn, args: args };
+        if (fn === 'azione' && NUOVO) corpo.rid = 'r' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + '0000';
         var prova = function () {
           tentativi--;
           fetch(API_URL, { method: 'POST', credentials: 'omit', redirect: 'follow',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) })
             .then(function (x) { return x.text(); })
             .then(function (t) {
               var j;
-              try { j = JSON.parse(t); } catch (e) { throw new Error('risposta non valida da Google'); }
+              try { j = JSON.parse(t); } catch (e) { throw new Error('risposta non valida dal server'); }
               if (j.ok) { if (ok) ok(j.r); } else if (ko) ko(new Error(j.e));
             })
             .catch(function (err) {
@@ -985,10 +989,12 @@ function siriHtml() {
   var h = '<h2>🎙️ Spese a voce con Siri</h2><div class="foglio">';
   if (CHIAVE_SIRI) {
     h += '<p style="margin:0"><b>Copia questa chiave nel Comando rapido</b> (la vedi solo adesso):</p>' +
-      '<input class="campo" readonly style="font:600 13px monospace;margin-top:8px" value="' + esc(CHIAVE_SIRI) + '">' +
-      '<p style="margin:10px 0 0">Indirizzo: <input class="campo" readonly style="font:600 11px monospace;margin-top:6px" value="' + esc(DATI.urlApp) + '"></p>';
+      '<input class="campo" readonly style="font:600 13px monospace;margin-top:8px" value="' + esc(CHIAVE_SIRI) + '">';
   }
-  h += '<p style="margin:' + (CHIAVE_SIRI ? '12px' : '0') + ' 0 0">Di\' <i>"Ehi Siri, spesa"</i> e poi per esempio <i>"12 euro pizza"</i>, <i>"entrata 300 concerto"</i>, <i>"fattura 1040 video matrimonio"</i>. ' +
+  if (CHIAVE_SIRI || DATI.siri) {
+    h += '<p style="margin:10px 0 0">Indirizzo per il Comando rapido: <input class="campo" readonly style="font:600 11px monospace;margin-top:6px" value="' + esc(DATI.urlApp) + '"></p>';
+  }
+  h += '<p style="margin:' + (CHIAVE_SIRI || DATI.siri ? '12px' : '0') + ' 0 0">Di\' <i>"Ehi Siri, spesa"</i> e poi per esempio <i>"12 euro pizza"</i>, <i>"entrata 300 concerto"</i>, <i>"fattura 1040 video matrimonio"</i>. ' +
     'La categoria la sceglie l\'app guardando le tue spese passate; se sbaglia la correggi qui.</p>';
   h += DATI.siri ? '<div class="due" style="margin-top:12px"><button class="btn chiaro piccolo" data-az="chiaveSiri">🔑 Nuova chiave</button><button class="btn pericolo piccolo" data-az="togliSiri">Disattiva</button></div>'
     : '<button class="btn pieno" style="margin-top:12px" data-az="chiaveSiri">🎙️ Attiva Siri (crea la chiave)</button>';
@@ -1067,7 +1073,8 @@ function altroHtml() {
   var l = livello(), k = DATI.coeff;
   var h = '<h1 style="margin-bottom:14px">⚙️ Altro</h1>';
   h += '<div class="foglio pila"><h2 style="margin-top:0">📗 Foglio riepilogo</h2>' +
-    '<p style="margin:0 0 12px">Una scheda per anno (spese e entrate mese per mese, bilancio, elenco) + il Riepilogo di tutti gli anni. Lo riscrive l\'app da sola circa un minuto dopo ogni modifica.</p>' +
+    '<p style="margin:0 0 12px">Una scheda per anno (spese e entrate mese per mese, bilancio, elenco) + il Riepilogo di tutti gli anni. Lo riscrive l\'app da sola poco dopo ogni modifica.</p>' +
+    '<p style="margin:0 0 12px">Nella cartella Drive c\'è anche <b>Finanze Marco — dati</b>: la copia di sicurezza di tutto, aggiornata pochi secondi dopo ogni modifica. Ogni lunedì ne resta anche una copia con la data, in <b>Backup</b>.</p>' +
     (DATI.urlFoglio ? '<a class="btn pieno" target="_blank" href="' + esc(DATI.urlFoglio) + '">Apri il foglio ↗</a>' : '<p class="tenue">Il foglio si crea al primo aggiornamento.</p>') +
     '<p class="tenue" style="font-size:13px;margin:10px 0 0">' + esc(DATI.inSospeso ? '⏳ Aggiornamento in arrivo…' : DATI.sfondo || '') + '</p>' +
     '<div class="due" style="margin-top:10px"><a class="btn chiaro piccolo" target="_blank" href="' + esc(DATI.urlCartella) + '">📁 Cartella Drive</a>' +
